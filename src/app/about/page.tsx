@@ -37,6 +37,23 @@ export default function AboutPage() {
       {/* ── VISUAL STUDIO SNAPSHOTS (3 Random Videos from public/videos) ── */}
       <AboutVideos />
 
+      {/* ── ABOUT THE FOUNDER ─────────────────────────────── */}
+      <section style={{ maxWidth: 820, margin: "70px auto 70px", padding: "40px 28px", textAlign: "center", background: "var(--cream)", border: "2px solid var(--ink)", borderRadius: "var(--radius-lg)", boxShadow: "var(--shadow-pop)" }}>
+        <p className="eyebrow" style={{ justifyContent: "center" }}>the heart behind it all</p>
+        <h2 style={{ fontFamily: "var(--font-display), serif", fontSize: "clamp(30px, 4.5vw, 46px)", lineHeight: 1.08, margin: "12px 0 22px" }}>
+          About the <i>Founder</i>
+        </h2>
+        <p style={{ lineHeight: 1.85, opacity: 0.85, margin: "0 auto 16px" }}>
+          Tanya is an artist and stylist with a deep love for art, design, and all things handcrafted. Her creative journey is rooted in an appreciation for detail, individuality, and the beauty of things made by hand.
+        </p>
+        <p style={{ lineHeight: 1.85, opacity: 0.85, margin: "0 auto 16px" }}>
+          Through Mrittika, she brings together her artistic sensibility and eye for styling to create pieces that feel personal, expressive, and timeless. Inspired by textures, forms, and the stories behind everyday objects, she believes that every creation carries a character of its own.
+        </p>
+        <p style={{ lineHeight: 1.85, opacity: 0.85, margin: "0 auto" }}>
+          For Tanya, Mrittika is more than just a creative venture; it is an extension of her artistic expression and her love for making beautiful things.
+        </p>
+      </section>
+
       {/* ── VALUES STRIP ──────────────────────────────────── */}
       <div className="values-strip">
         <div className="value-card reveal">

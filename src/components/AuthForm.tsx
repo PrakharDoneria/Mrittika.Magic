@@ -2,8 +2,10 @@
 
 import { FormEvent, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
+import { signInWithPopup } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Sparkles, X } from "lucide-react";
+import { getFirebaseAuth } from "@/lib/firebase";
 
 export default function AuthForm({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
   const [mode, setMode] = useState(initialMode);
@@ -50,6 +52,47 @@ export default function AuthForm({ initialMode = "signin" }: { initialMode?: "si
     setLoading(false);
   }
 
+  async function handleGoogleSignIn() {
+    setLoading(true);
+    setMessage("");
+
+    const fb = getFirebaseAuth();
+    if (!fb) {
+      setMessage("Google sign-in is not configured yet. Add your Firebase keys to .env.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const credential = await signInWithPopup(fb.auth, fb.googleProvider);
+      const idToken = await credential.user.getIdToken();
+
+      const res = await fetch("/api/auth/firebase-google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idToken,
+          name: credential.user.displayName ?? undefined,
+          avatarUrl: credential.user.photoURL ?? undefined,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not complete Google sign-in.");
+      }
+
+      router.push(data.isNewUser ? "/onboarding" : "/profile");
+      router.refresh();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Google sign-in was cancelled or failed.";
+      if (!msg.includes("auth/popup-closed-by-user")) {
+        setMessage(msg);
+      }
+      setLoading(false);
+    }
+  }
+
   return (
     <>
       {/* ── Success modal overlay ──────────────────────── */}
@@ -91,6 +134,25 @@ export default function AuthForm({ initialMode = "signin" }: { initialMode?: "si
         <input name="password" type="password" minLength={6} required placeholder="Password (6+ characters)" />
         <button className="solid-button" disabled={loading}>
           {loading ? "One moment..." : mode === "signup" ? "Create account" : "Sign in"}
+        </button>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0", opacity: 0.55, fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+          <span style={{ flex: 1, height: 1, background: "currentColor" }} />
+          <span>or</span>
+          <span style={{ flex: 1, height: 1, background: "currentColor" }} />
+        </div>
+
+        <button
+          type="button"
+          className="outline-button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%" }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z" />
+          </svg>
+          Continue with Google
         </button>
         {message && <p className="form-message">{message}</p>}
         <button type="button" className="text-button" onClick={() => setMode(mode === "signup" ? "signin" : "signup")}>
