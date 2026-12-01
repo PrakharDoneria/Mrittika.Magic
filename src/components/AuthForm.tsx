@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
-import { signInWithPopup } from "firebase/auth";
+import { getRedirectResult, signInWithPopup, signInWithRedirect, type User } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Sparkles, X } from "lucide-react";
 import { getFirebaseAuth } from "@/lib/firebase";
@@ -13,6 +13,53 @@ export default function AuthForm({ initialMode = "signin" }: { initialMode?: "si
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  async function syncFirebaseUserWithSupabase(user: User) {
+    const idToken = await user.getIdToken();
+    const res = await fetch("/api/auth/firebase-google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idToken,
+        name: user.displayName ?? undefined,
+        avatarUrl: user.photoURL ?? undefined,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Could not complete Google sign-in.");
+    }
+
+    router.push(data.isNewUser ? "/onboarding" : "/profile");
+    router.refresh();
+  }
+
+  // Handle returning from Google signInWithRedirect (used on iPhone/iPad/Safari)
+  useEffect(() => {
+    const fb = getFirebaseAuth();
+    if (!fb) return;
+
+    let cancelled = false;
+    getRedirectResult(fb.auth)
+      .then(async (result) => {
+        if (cancelled || !result?.user) return;
+        setLoading(true);
+        await syncFirebaseUserWithSupabase(result.user);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : "Google sign-in failed.";
+        if (!msg.includes("auth/popup-closed-by-user")) {
+          setMessage(msg);
+        }
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,27 +111,24 @@ export default function AuthForm({ initialMode = "signin" }: { initialMode?: "si
     }
 
     try {
-      const credential = await signInWithPopup(fb.auth, fb.googleProvider);
-      const idToken = await credential.user.getIdToken();
+      const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+      const isAppleOrSafari =
+        /iPhone|iPad|iPod/i.test(ua) ||
+        (/Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Android/i.test(ua));
 
-      const res = await fetch("/api/auth/firebase-google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idToken,
-          name: credential.user.displayName ?? undefined,
-          avatarUrl: credential.user.photoURL ?? undefined,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Could not complete Google sign-in.");
+      if (isAppleOrSafari) {
+        await signInWithRedirect(fb.auth, fb.googleProvider);
+        return;
       }
 
-      router.push(data.isNewUser ? "/onboarding" : "/profile");
-      router.refresh();
+      const credential = await signInWithPopup(fb.auth, fb.googleProvider);
+      await syncFirebaseUserWithSupabase(credential.user);
     } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? "";
+      if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request") {
+        await signInWithRedirect(fb.auth, fb.googleProvider);
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Google sign-in was cancelled or failed.";
       if (!msg.includes("auth/popup-closed-by-user")) {
         setMessage(msg);
